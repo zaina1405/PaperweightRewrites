@@ -25,13 +25,12 @@ import org.wpilib.math.util.UnitConversions;
 public class DriveConstants {
   // ---------- Chassis size ----------
 
-  // MEASURE: distance between the CENTERS of the left and right wheels (not the frame, which is
-  // 27 in). 21.5 in is a guess from the 2026 PathPlanner file. If it's wrong, the robot turns more
-  // or less than the code thinks.
-  public static final double trackWidth = UnitConversions.inchesToMeters(21.5);
+  // Distance between the CENTERS of the left and right wheels (not the frame, which is 27 in). From
+  // the CAD. If it's wrong, the robot turns more or less than the code thinks.
+  public static final double trackWidth = UnitConversions.inchesToMeters(22.0);
 
-  // MEASURE: distance between the CENTERS of the front and back wheels.
-  public static final double wheelBase = UnitConversions.inchesToMeters(21.5);
+  // Distance between the CENTERS of the front and back wheels, also from the CAD.
+  public static final double wheelBase = UnitConversions.inchesToMeters(22.0);
 
   // MEASURE: 3 in wheels have a 1.5 in radius when new, and get smaller as the tread wears. Run
   // "Drive Wheel Radius Characterization" on carpet to get the real number.

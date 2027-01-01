@@ -227,6 +227,9 @@ public class RobotContainer {
   public void logDashboard() {
     Logger.recordOutput("Dashboard/HubDistance", FieldConstants.getHubDistance(drive.getPose()));
     Logger.recordOutput("Dashboard/AimedAtHub", DriveCommands.isAimedAtHub(drive));
+    Logger.recordOutput(
+        "RobotModel/Components",
+        RobotModel.getComponentPoses(intake.getPivotDegrees(), shooter.getHoodDegrees()));
   }
 
   // Used by the tests

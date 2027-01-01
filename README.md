@@ -19,6 +19,7 @@ buttons -> commands -> Superstructure -> Intake and Shooter -> motors
 | `Superstructure` | The state machine. Decides what the intake and shooter do together. |
 | `commands/Autos` | The autos, as lists of steps. |
 | `commands/DriveToPoint` | Drives the robot through a list of points. |
+| `RobotModel` | Where the moving parts are on the 3D model. |
 | `CanBuses` | Which CAN port everything is plugged into. |
 | `FieldConstants` | Where the hub and starting spots are. |
 | `subsystems/shooter` | Flywheels, kicker and hood. |
@@ -107,6 +108,17 @@ You need the WPILib 2027 beta, which includes Java 25.
 
 - `./gradlew test` runs the whole robot in simulation and checks that it does the right things.
 - `./gradlew run` starts the simulation. Connect AdvantageScope to watch it.
+
+### See our real robot in AdvantageScope
+
+The `advantagescope` folder has Paperweight's CAD, split so the intake, hopper and hood move.
+
+1. In AdvantageScope, click **App > Use Custom Assets Folder** and pick the `advantagescope` folder.
+2. Start the simulation and connect with **File > Connect to Simulator**.
+3. Open a **3D Field** tab and drag `Odometry/Robot` into **Poses**. Set its model to **Paperweight**.
+4. Drag `RobotModel/Components` onto that robot, so it's listed underneath as a component.
+
+The CAD is only for looking at. The simulation doesn't know its weight or what it bumps into.
 
 ## First time on the real robot
 
