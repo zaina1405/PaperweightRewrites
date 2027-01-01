@@ -1,1 +1,120 @@
 # PaperweightRewrites
+
+The code for our 2026 robot, rewritten for WPILib 2027 on Systemcore. It uses commands and a state
+machine instead of one big loop. The swerve code is the same as in
+[Swerve27](https://github.com/zaina1405/Swerve27), which is based on Team 6328's AdvantageKit
+template.
+
+WPILib 2027 is still a **beta**, so some names may change before the season.
+
+## How it works
+
+```
+buttons -> commands -> Superstructure -> Intake and Shooter -> motors
+```
+
+| File | What it does |
+|---|---|
+| `RobotContainer` | Which button runs which command. Start here. |
+| `Superstructure` | The state machine. Decides what the intake and shooter do together. |
+| `CanBuses` | Which CAN port everything is plugged into. |
+| `FieldConstants` | Where the hub and starting spots are. |
+| `subsystems/shooter` | Flywheels, kicker and hood. |
+| `subsystems/intake` | Rollers, pivot and indexer. |
+| `subsystems/drive` | Swerve. |
+| `subsystems/vision` | Limelight AprilTags. |
+
+Each subsystem folder has the same files, here for the shooter:
+
+- `ShooterConstants`: every number. Edit this to tune.
+- `Shooter`: what it can do, such as "aim" or "turn the kicker on".
+- `ShooterIO`: the list of hardware actions.
+- `ShooterIOReal` and `ShooterIOSim`: those actions on real motors, and on fake ones.
+
+### The state machine
+
+The operator sets a **goal** (what they want). The robot has a **state** (what it's doing).
+
+| State | Flywheels and hood | Kicker and indexer | Rollers | Pivot |
+|---|---|---|---|---|
+| `IDLE` | Off, hood down | Off | Off | Where the D-pad put it |
+| `INTAKING` | Off, hood down | Off | In | Where the D-pad put it |
+| `OUTTAKING` | Off, hood down | Off | Out | Where the D-pad put it |
+| `SPINNING_UP` | On | Off | Off | Middle |
+| `FEEDING` | On | On | Slow in | Middle |
+
+Holding shoot goes to `SPINNING_UP`, then to `FEEDING` once the flywheels and hood are ready. When
+shooting ends, the pivot goes down.
+
+## CAN wiring
+
+Everything is on one CAN line (`CAN_S0`) by default. To give the drive, shooter and intake their own
+lines, set `SEPARATE_BUSES` to `true` in `CanBuses`. That's the only change needed.
+
+| Device | ID | Device | ID |
+|---|---|---|---|
+| Drive FL, FR, BL, BR | 31, 32, 34, 33 | Kicker | 41 |
+| Steering FL, FR, BL, BR | 21, 22, 24, 23 | Flywheels L1, L2, R1, R2 | 42, 43, 44, 45 |
+| Pigeon 2 | 9 | Hood | 46 |
+| Intake rollers | 51 | Indexer | 52 |
+| Intake pivot | 53 | | |
+
+## Controls
+
+| Driver (port 0) | |
+|---|---|
+| Left stick, right stick | Drive, turn |
+| Hold right bumper | Keep facing the hub |
+| Hold A | Face straight away from our driver station |
+| X | Lock the wheels |
+| B | Reset "forward". Press it with the robot facing straight away from you |
+
+| Operator (port 1) | |
+|---|---|
+| Hold right trigger | Shoot, using the distance to the hub |
+| Hold B with right trigger | Shoot at the manual speed |
+| Y, A | Manual speed up, down by 50 rpm |
+| Hold left trigger, left bumper | Intake, spit out |
+| D-pad up, left, down | Pivot up, middle, down |
+| Hold X | Home the pivot |
+| Hold Start | Home the hood |
+
+The wheels also lock by themselves while feeding, if the driver isn't driving or aiming.
+
+## Run it without a robot
+
+You need the WPILib 2027 beta, which includes Java 25.
+
+- `./gradlew test` runs the whole robot in simulation and checks that it does the right things.
+- `./gradlew run` starts the simulation. Connect AdvantageScope to watch it.
+
+## First time on the real robot
+
+Do the swerve steps in the
+[Swerve27 README](https://github.com/zaina1405/Swerve27#first-time-on-the-real-robot) first, and
+copy the numbers into `DriveConstants` here. Then, with the robot on blocks and hands clear:
+
+1. **Check the wiring.** Look for disconnected alerts on the dashboard.
+2. **Start position.** The hood has to be all the way down and the pivot all the way up when the
+   robot turns on. They don't have absolute encoders, so that's how they know where they are.
+3. **Pivot.** While disabled, move it by hand. `Intake/PivotDegrees` must go down as it lowers.
+   Then try the D-pad. Tune `pivotKp` and the speed limits.
+4. **Hood.** Check that `Shooter/HoodDegrees` goes up as the hood rises. REVLib 2027 changed its
+   units, so the gains were converted from 2026. Be ready to disable.
+5. **Homing.** Try X and Start. If it stops too early or too late, change the homing current.
+6. **Flywheels.** Hold B and the right trigger. All four must spin the right way.
+7. **Cameras.** Set the names and positions in `VisionConstants`.
+8. **Shot tables.** Shoot from measured distances and update the tables in `ShooterConstants`.
+
+Search for `MEASURE` to find every number that needs checking.
+
+## Not here yet
+
+- The 2026 PathPlanner autos. PathPlannerLib doesn't support the 2027 beta yet.
+- The climber. The 2026 code had a CAN ID for it (61) but no code.
+- Shooting while moving. The 2026 code had a start on it, but it was never used.
+
+## License
+
+Our code is under the MIT license in `LICENSE`. The parts from Team 6328 and WPILib keep their own
+BSD licenses, in `AdvantageKit-License.md` and `WPILib-License.md`.
