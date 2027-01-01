@@ -47,6 +47,9 @@ The operator sets a **goal** (what they want). The robot has a **state** (what i
 | `SPINNING_UP` | On | Off | Off | Middle |
 | `FEEDING` | On | On | Slow in | Middle |
 
+A moving robot throws the ball along with it, so `MovingShot` aims a bit to the other side of the hub.
+Standing still, it aims straight at it. Film a shot to check `flightTimeTable` in `ShooterConstants`.
+
 Holding shoot goes to `SPINNING_UP`, then to `FEEDING` once the flywheels and hood are ready. When
 shooting ends, the pivot goes down.
 
@@ -61,9 +64,19 @@ obstacles, so points have to lead it around them.
 | Shoot Preload | Turns to the hub and shoots. The middle one backs up first, it starts too close | 2 to 3 s |
 | Collect | Trench, sweep the middle, same trench, shoot | 11 s, or 14 s from the middle |
 | Collect Twice | The same, then goes back for more | 11 s, second load at 29 s |
+| Three Swipes | Trench, sweep, back over the bump, shoot while creeping to the trench, straight back out. Three times | 6 s, 15 s and 24 s |
 
 Auto is 20 seconds, so at the current speed limits Collect Twice ends while it's collecting its
 second load. Those limits are from 2026 and are at the top of `DriveToPoint`.
+
+**Three Swipes** never stops. In simulation it has scored 34 at the end of auto, with 29 more in the
+hopper from the third swipe. It drives up to 3.5 m/s instead of 2.35, and it relies on the cameras,
+because wheels slip on the bump and then odometry is off. The simulation doesn't know the bump is
+there. Before running it for real:
+
+1. Drive over the bump by hand, turned 45 degrees with the intake at middle. Check that nothing hits.
+2. Set `FAST_SPEED`, `SWEEP_SPEED` and `BUMP_SPEED` in `Autos` to 1.0 and run it with the field clear.
+3. Raise them a bit at a time.
 
 To change an auto, edit the points at the top of `Autos`. Only the blue right side is written down.
 The left side and red are calculated from it.
@@ -86,7 +99,7 @@ lines, set `SEPARATE_BUSES` to `true` in `CanBuses`. That's the only change need
 | Driver (port 0) | |
 |---|---|
 | Left stick, right stick | Drive, turn |
-| Hold right bumper | Keep facing the hub |
+| Hold right bumper | Keep aiming at the hub, also while driving |
 | Hold A | Face straight away from our driver station |
 | X | Lock the wheels |
 | B | Reset "forward". Press it with the robot facing straight away from you |
@@ -151,7 +164,6 @@ Search for `MEASURE` to find every number that needs checking.
 ## Not here yet
 
 - The climber. The 2026 code had a CAN ID for it (61) but no code.
-- Shooting while moving. The 2026 code had a start on it, but it was never used.
 
 ## License
 

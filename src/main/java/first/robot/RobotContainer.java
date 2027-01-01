@@ -119,8 +119,7 @@ public class RobotContainer {
         break;
     }
 
-    superstructure =
-        new Superstructure(intake, shooter, () -> FieldConstants.getHubDistance(drive.getPose()));
+    superstructure = new Superstructure(intake, shooter, () -> MovingShot.getDistance(drive));
 
     configureAutos();
     configureButtonBindings();

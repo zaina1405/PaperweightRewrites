@@ -277,6 +277,82 @@ class RobotSimTest {
   }
 
   @Test
+  void threeSwipesShootsOnTheMoveAndStaysInsideTheTrenchAndBump() {
+    for (var station :
+        new AllianceStationID[] {AllianceStationID.BLUE_1, AllianceStationID.RED_1}) {
+      for (String side : new String[] {"Left", "Right"}) {
+        String name = "Three Swipes (" + side + ")";
+        startAuto(station, name);
+        int swipes = 0;
+        State last = State.IDLE;
+        double fastestShot = 0.0;
+        for (int i = 0; i < 1000; i++) { // 20 s
+          step(0.02);
+          State now = superstructure().getState();
+          if (now == State.INTAKING && last != State.INTAKING) {
+            swipes++;
+          }
+          last = now;
+          Pose2d blue = bluePose();
+          double y = side.equals("Left") ? -blue.getY() : blue.getY();
+          if (now == State.FEEDING) {
+            var velocity = container().getDrive().getChassisVelocities();
+            fastestShot = Math.max(fastestShot, Math.hypot(velocity.vx, velocity.vy));
+            assertTrue(blue.getX() > 4.6, name + " shot from " + blue);
+          }
+          // Anywhere the robot overlaps the trench or the bump
+          if (blue.getX() > 2.6 && blue.getX() < 4.7) {
+            double angle = Math.abs(blue.getRotation().getDegrees());
+            if (y > 2.5) {
+              assertEquals(3.395, y, 0.15, name + " hit the trench at " + blue);
+              assertEquals(180.0, angle, 10.0, name + " was crooked in the trench at " + blue);
+            } else if (blue.getX() > 3.1 && blue.getX() < 4.2) {
+              // The bump is 1.85 m wide. Turned 45 degrees, the robot needs 0.6 m on each side.
+              assertEquals(1.525, y, 0.3, name + " missed the bump at " + blue);
+              assertEquals(135.0, angle, 10.0, name + " was crooked on the bump at " + blue);
+            }
+          }
+          assertTrue(blue.getX() > 0.0, name + " crossed the middle at " + blue);
+        }
+        System.out.printf(
+            "%s %s: scored %d, missed %d, %d left after 20 s%n",
+            station, name, fuel().getScored(), fuel().getMissed(), fuel().getInHopper());
+        assertEquals(3, swipes, name);
+        assertTrue(fastestShot > 0.4, name + " only shot at " + fastestShot + " m/s");
+        assertEquals(0, fuel().getMissed(), name);
+        assertTrue(fuel().getScored() >= 30, name + " scored " + fuel().getScored());
+        assertTrue(fuel().getInHopper() >= 25, name + " has " + fuel().getInHopper());
+      }
+    }
+  }
+
+  @Test
+  void driverCanShootWhileDriving() {
+    for (double left : new double[] {0.5, -0.5}) {
+      teleop(AllianceStationID.BLUE_1);
+      setPose(new Pose2d(FieldConstants.BLUE_HUB.getX() + 2.5, left * 3.0, Rotation2d.PI));
+      gamepad.setRightBumperButton(true);
+      operator.setRightTriggerAxis(1.0);
+      fuel().reset(0);
+      step(1.5); // Aim and spin up first
+      sticks(0.0, left, 0.0); // Blue's left is -Y, so this drives past the front of the hub
+      step(0.5);
+      fuel().reset(16);
+      step(2.0);
+      double speed = container().getDrive().getChassisVelocities().vy;
+      sticks(0.0, 0.0, 0.0);
+      operator.setRightTriggerAxis(0.0);
+      gamepad.setRightBumperButton(false);
+      step(1.5);
+      System.out.printf(
+          "Driving past at %.1f m/s: scored %d, missed %d%n",
+          speed, fuel().getScored(), fuel().getMissed());
+      assertEquals(0, fuel().getMissed());
+      assertTrue(fuel().getScored() >= 12, "Only scored " + fuel().getScored());
+    }
+  }
+
+  @Test
   void autoRecoversFromABump() {
     startAuto(AllianceStationID.BLUE_1, "Collect (Right)");
     step(2.5);

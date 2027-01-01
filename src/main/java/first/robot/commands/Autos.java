@@ -8,6 +8,8 @@ import first.robot.Superstructure.Goal;
 import first.robot.subsystems.drive.Drive;
 import first.robot.subsystems.intake.IntakeConstants.PivotPosition;
 import first.robot.util.OpModeChooser;
+import java.util.ArrayList;
+import java.util.List;
 import org.wpilib.command2.Command;
 import org.wpilib.command2.Commands;
 import org.wpilib.math.geometry.Pose2d;
@@ -41,8 +43,46 @@ public class Autos {
 
   private static final Pose2d MIDDLE_SHOOT_SPOT = facingHub(new Translation2d(6.05, -0.06));
 
+  // ---------- Three swipes ----------
+
+  // MEASURE: much faster than the other autos. The motors top out at about 4 m/s. Start with
+  // all three speeds at 1.0 and raise them once it goes through the trench without touching it.
+  private static final double FAST_SPEED = 3.5; // m/s
+  private static final double FAST_ACCELERATION = 4.0; // m/s^2
+  private static final double FAST_CORNER_RADIUS = 0.5; // m
+  private static final double SWEEP_SPEED = 2.5; // m/s, slow enough to pick the balls up
+
+  // MEASURE: how fast the robot can take the bump without jumping. The simulation doesn't know the
+  // bump is there.
+  private static final double BUMP_SPEED = 2.35; // m/s
+
+  // How fast to drive while shooting. Slower gets more balls out before the trench, but leaves less
+  // time for the third swipe. Balls that are left over just stay in the hopper.
+  private static final double CREEP_SPEED = 0.6; // m/s
+
+  // Each swipe takes different balls. The intake is about 0.6 m wide.
+  private static final Translation2d[][] SWIPES = {
+    {new Translation2d(0.62, 2.50), new Translation2d(0.62, 1.10)},
+    {new Translation2d(0.20, 2.40), new Translation2d(0.20, 0.90)},
+    {new Translation2d(0.62, 1.20), new Translation2d(0.62, -0.20)},
+  };
+
+  // Over the middle of the bump at 45 degrees, so the wheels hit the ramp one at a time. It's also
+  // close to the angle for the first shot.
+  private static final Rotation2d BUMP_ANGLE = Rotation2d.fromDegrees(-135.0);
+  private static final Pose2d BUMP_CENTER_SIDE = new Pose2d(2.60, 1.52, BUMP_ANGLE);
+  private static final Pose2d BUMP_HUB_SIDE = new Pose2d(4.85, 1.52, BUMP_ANGLE);
+
+  // Just past the trench. Leaving the normal point out cuts the corner.
+  private static final Pose2d TRENCH_EXIT = new Pose2d(2.30, 3.395, Rotation2d.PI);
+
+  // Only shoot past here (X as blue). All the wheels are off the bump and we're in our own zone.
+  private static final double SHOOT_ZONE_X = 4.65;
+
   // If the robot gets stuck, give up on a drive after this long and do the next step
   private static final double DRIVE_TIMEOUT = 9.0; // s, the longest drive takes about 7
+
+  private static final double THREE_SWIPES_TIMEOUT = 40.0; // s, longer than auto
 
   private static final double PRELOAD_SHOOT_TIME = 5.0; // s
   private static final double DOUBLE_SHOOT_TIME = 6.0; // s, from 2026
@@ -69,6 +109,9 @@ public class Autos {
 
     chooser.add("Collect Twice (Left)", collectTwice(BLUE_START_LEFT, Side.LEFT));
     chooser.add("Collect Twice (Right)", collectTwice(BLUE_START_RIGHT, Side.RIGHT));
+
+    chooser.add("Three Swipes (Left)", threeSwipes(BLUE_START_LEFT, Side.LEFT));
+    chooser.add("Three Swipes (Right)", threeSwipes(BLUE_START_RIGHT, Side.RIGHT));
   }
 
   // ---------- Whole autos ----------
@@ -114,6 +157,56 @@ public class Autos {
             collectAndReturn(SHOOT_SPOT, side),
             aimAndShoot(LAST_SHOOT_TIME))
         .withName("CollectTwice");
+  }
+
+  /**
+   * Out through the trench, swipe the middle, back over the bump, then shoot while creeping to the
+   * trench. Three times, without ever stopping. The idea is from team 2056.
+   *
+   * <p>It's all one {@link DriveToPoint}, because a new one for each part would stop in between.
+   */
+  private Command threeSwipes(Pose2d blueStart, Side side) {
+    List<DriveToPoint.Waypoint> points = new ArrayList<>();
+    List<Goal> goals = new ArrayList<>(); // What to do on the way to each point
+    for (Translation2d[] swipe : SWIPES) {
+      Rotation2d down = Rotation2d.fromDegrees(-90.0);
+      points.add(new DriveToPoint.Waypoint(TRENCH_EXIT, FAST_SPEED));
+      goals.add(Goal.INTAKE);
+      points.add(new DriveToPoint.Waypoint(new Pose2d(swipe[0], down), FAST_SPEED));
+      goals.add(Goal.INTAKE);
+      points.add(new DriveToPoint.Waypoint(new Pose2d(swipe[1], down), SWEEP_SPEED));
+      goals.add(Goal.INTAKE);
+      // Spinning up also lifts the intake to MIDDLE. MEASURE: check that it clears the bump there.
+      points.add(new DriveToPoint.Waypoint(BUMP_CENTER_SIDE, FAST_SPEED));
+      goals.add(Goal.SPIN_UP);
+      points.add(new DriveToPoint.Waypoint(BUMP_HUB_SIDE, BUMP_SPEED));
+      goals.add(Goal.SPIN_UP);
+      points.add(new DriveToPoint.Waypoint(TRENCH_HUB_SIDE, CREEP_SPEED, true));
+      goals.add(Goal.SHOOT);
+    }
+    if (side == Side.LEFT) {
+      points.replaceAll(point ->
+          new DriveToPoint.Waypoint(flipSide(point.pose()), point.maxSpeed(), point.aimAtHub()));
+    }
+    DriveToPoint drivePath = new DriveToPoint(drive, FAST_ACCELERATION, FAST_CORNER_RADIUS, points);
+    return Commands.sequence(
+            startAt(blueStart),
+            superstructure.setPivot(PivotPosition.DOWN),
+            drivePath
+                .withTimeout(THREE_SWIPES_TIMEOUT)
+                .deadlineFor(
+                    superstructure.follow(() -> {
+                      Goal goal = goals.get(drivePath.getIndex());
+                      return goal == Goal.SHOOT && !canShoot() ? Goal.SPIN_UP : goal;
+                    })),
+            aimAndShoot(LAST_SHOOT_TIME))
+        .withName("ThreeSwipes");
+  }
+
+  /** Returns true if the robot is on our side of the bump and aimed at the hub. */
+  private boolean canShoot() {
+    return FieldConstants.forAlliance(drive.getPose()).getX() > SHOOT_ZONE_X
+        && DriveCommands.isAimedAtHub(drive);
   }
 
   // ---------- Steps ----------

@@ -72,6 +72,12 @@ public final class ShooterConstants {
   // Meters to the hub -> hood degrees
   public static final InterpolatingDoubleTreeMap hoodTable = new InterpolatingDoubleTreeMap();
 
+  // Meters to the hub -> seconds the ball is in the air. Only matters for shooting while moving.
+  //
+  // MEASURE: these are calculated from the two tables above. Film a shot in slow motion and count
+  // the time from leaving the robot to dropping into the hub.
+  public static final InterpolatingDoubleTreeMap flightTimeTable = new InterpolatingDoubleTreeMap();
+
   static {
     rpmTable.put(1.45, 1415.0);
     rpmTable.put(1.76, 1435.0);
@@ -92,6 +98,12 @@ public final class ShooterConstants {
     hoodTable.put(3.0, 25.0);
     hoodTable.put(3.31, 26.0);
     hoodTable.put(4.0, 30.0);
+
+    flightTimeTable.put(1.45, 0.98);
+    flightTimeTable.put(2.07, 0.99);
+    flightTimeTable.put(2.69, 1.04);
+    flightTimeTable.put(3.31, 1.06);
+    flightTimeTable.put(4.0, 1.11);
   }
 
   // Manual shooting, for when the robot doesn't know where it is

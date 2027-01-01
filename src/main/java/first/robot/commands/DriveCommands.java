@@ -8,6 +8,7 @@
 package first.robot.commands;
 
 import first.robot.FieldConstants;
+import first.robot.MovingShot;
 import first.robot.subsystems.drive.Drive;
 import first.robot.subsystems.drive.DriveConstants;
 import java.text.DecimalFormat;
@@ -69,16 +70,18 @@ public class DriveCommands {
         .withName("ResetHeading");
   }
 
-  /** Drives with the left stick while the robot keeps facing our hub. */
+  /**
+   * Drives with the left stick while the robot keeps facing our hub. While moving, it faces a bit
+   * to the side of the hub, see {@link MovingShot}.
+   */
   public static Command aimAtHub(Drive drive, DoubleSupplier xSupplier, DoubleSupplier ySupplier) {
-    return joystickDriveAtAngle(
-            drive, xSupplier, ySupplier, () -> FieldConstants.getHubHeading(drive.getPose()))
+    return joystickDriveAtAngle(drive, xSupplier, ySupplier, () -> MovingShot.getHeading(drive))
         .withName("AimAtHub");
   }
 
-  /** Returns true if the robot is facing our hub. */
+  /** Returns true if a ball shot right now would go toward the hub. */
   public static boolean isAimedAtHub(Drive drive) {
-    Rotation2d error = FieldConstants.getHubHeading(drive.getPose()).minus(drive.getRotation());
+    Rotation2d error = MovingShot.getHeading(drive).minus(drive.getRotation());
     return Math.abs(error.getDegrees()) < HUB_TOLERANCE_DEGREES;
   }
 
