@@ -124,6 +124,9 @@ public class Robot extends LoggedRobot {
     // the Command-based framework to work.
     CommandScheduler.getInstance().run();
     robotContainer.logDashboard();
+    if (Constants.currentMode == Constants.Mode.SIM) {
+      robotContainer.updateSimulation();
+    }
   }
 
   /** This function is called once when the robot is disabled. */
@@ -138,6 +141,7 @@ public class Robot extends LoggedRobot {
   @Override
   public void autonomousStart() {
     autonomousCommand = robotContainer.getAutonomousCommand();
+    robotContainer.resetSimulation();
 
     // schedule the autonomous command (example)
     if (autonomousCommand != null) {

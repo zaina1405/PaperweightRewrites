@@ -11,8 +11,10 @@ import static first.robot.subsystems.shooter.ShooterConstants.manualStepRpm;
 import static first.robot.subsystems.vision.VisionConstants.*;
 
 import first.robot.Superstructure.Goal;
+import first.robot.Superstructure.State;
 import first.robot.commands.Autos;
 import first.robot.commands.DriveCommands;
+import first.robot.sim.FuelSim;
 import first.robot.subsystems.drive.Drive;
 import first.robot.subsystems.drive.GyroIOBlank;
 import first.robot.subsystems.drive.GyroIOPigeon2;
@@ -54,6 +56,8 @@ public class RobotContainer {
   private final Shooter shooter;
   private final Vision vision;
   private final Superstructure superstructure;
+
+  private final FuelSim fuelSim = new FuelSim(); // Does nothing on the real robot
 
   private final CommandGamepad driver = new CommandGamepad(0);
   private final CommandGamepad operator = new CommandGamepad(1);
@@ -223,6 +227,26 @@ public class RobotContainer {
     operator.start().whileTrue(superstructure.homeHood());
   }
 
+  /** Puts the pretend balls back, with 8 in the robot like at the start of a match. */
+  public void resetSimulation() {
+    fuelSim.reset(8);
+  }
+
+  /** Moves the pretend balls. Only called in simulation. */
+  public void updateSimulation() {
+    boolean intaking =
+        superstructure.getState() == State.INTAKING
+            && intake.getPivotDegrees() < PivotPosition.DOWN.degrees + 15.0;
+    fuelSim.update(
+        drive.getPose(),
+        drive.getChassisVelocities(),
+        intaking,
+        superstructure.isFeeding(),
+        shooter.getRpm(),
+        shooter.getHoodDegrees(),
+        Constants.loopPeriodSecs);
+  }
+
   /** Logs numbers that are useful on a dashboard. Called every loop. */
   public void logDashboard() {
     Logger.recordOutput("Dashboard/HubDistance", FieldConstants.getHubDistance(drive.getPose()));
@@ -235,6 +259,10 @@ public class RobotContainer {
   // Used by the tests
   Drive getDrive() {
     return drive;
+  }
+
+  FuelSim getFuelSim() {
+    return fuelSim;
   }
 
   Intake getIntake() {

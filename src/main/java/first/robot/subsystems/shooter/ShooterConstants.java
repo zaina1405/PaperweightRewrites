@@ -32,7 +32,11 @@ public final class ShooterConstants {
 
   // Start feeding when the speed is at most this many rpm under or over the target. Going a bit
   // over is allowed, because a slightly long shot is better than a robot that refuses to shoot.
-  public static final double readyUnderRpm = 50.0;
+  //
+  // MEASURE: in simulation, starting 50 rpm under made the first ball fall short from 3.25 m. If
+  // the
+  // robot refuses to shoot, tune flywheelKv before raising this.
+  public static final double readyUnderRpm = 25.0;
   public static final double readyOverRpm = 150.0; // MEASURE: 2026 allowed any overspeed
 
   // MEASURE: each ball slows the wheels a little. Only stop feeding if they drop more than this.

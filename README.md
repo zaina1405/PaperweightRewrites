@@ -19,6 +19,7 @@ buttons -> commands -> Superstructure -> Intake and Shooter -> motors
 | `Superstructure` | The state machine. Decides what the intake and shooter do together. |
 | `commands/Autos` | The autos, as lists of steps. |
 | `commands/DriveToPoint` | Drives the robot through a list of points. |
+| `sim/FuelSim` | Pretend balls for the simulation. Never runs on the real robot. |
 | `RobotModel` | Where the moving parts are on the 3D model. |
 | `CanBuses` | Which CAN port everything is plugged into. |
 | `FieldConstants` | Where the hub and starting spots are. |
@@ -57,8 +58,8 @@ obstacles, so points have to lead it around them.
 
 | Auto | What it does | Shooting starts, in simulation |
 |---|---|---|
-| Shoot Preload | Turns to the hub and shoots | Right away |
-| Collect | Trench, sweep the middle, same trench, shoot | 11 to 12 s |
+| Shoot Preload | Turns to the hub and shoots. The middle one backs up first, it starts too close | 2 to 3 s |
+| Collect | Trench, sweep the middle, same trench, shoot | 11 s, or 14 s from the middle |
 | Collect Twice | The same, then goes back for more | 11 s, second load at 29 s |
 
 Auto is 20 seconds, so at the current speed limits Collect Twice ends while it's collecting its
@@ -118,7 +119,11 @@ The `advantagescope` folder has Paperweight's CAD, split so the intake, hopper a
 3. Open a **3D Field** tab and drag `Odometry/Robot` into **Poses**. Set its model to **Paperweight**.
 4. Drag `RobotModel/Components` onto that robot, so it's listed underneath as a component.
 
-The CAD is only for looking at. The simulation doesn't know its weight or what it bumps into.
+5. Drag `FuelSim/Balls` into **Poses** too, and show it as the game piece **Fuel**. Then you can see
+   the robot pick up, shoot and score. `FuelSim/Scored` and `FuelSim/Missed` count the shots.
+
+The balls don't hit each other, the robot or the walls, and the intake never misses. Hopper size and
+shooting speed are guesses at the top of `FuelSim`. The CAD is only for looking at. The simulation doesn't know its weight or what it bumps into.
 
 ## First time on the real robot
 

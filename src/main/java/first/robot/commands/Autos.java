@@ -39,8 +39,10 @@ public class Autos {
 
   private static final Pose2d SHOOT_SPOT = facingHub(new Translation2d(5.84, 2.235));
 
+  private static final Pose2d MIDDLE_SHOOT_SPOT = facingHub(new Translation2d(6.05, -0.06));
+
   // If the robot gets stuck, give up on a drive after this long and do the next step
-  private static final double DRIVE_TIMEOUT = 6.0; // s
+  private static final double DRIVE_TIMEOUT = 9.0; // s, the longest drive takes about 7
 
   private static final double PRELOAD_SHOOT_TIME = 5.0; // s
   private static final double DOUBLE_SHOOT_TIME = 6.0; // s, from 2026
@@ -57,7 +59,7 @@ public class Autos {
   /** Adds every auto to the list on the Driver Station. */
   public void addTo(OpModeChooser<Command> chooser) {
     chooser.add("Shoot Preload (Left)", shootPreload(BLUE_START_LEFT));
-    chooser.add("Shoot Preload (Middle)", shootPreload(BLUE_START_MIDDLE));
+    chooser.add("Shoot Preload (Middle)", backUpAndShootPreload());
     chooser.add("Shoot Preload (Right)", shootPreload(BLUE_START_RIGHT));
 
     chooser.add("Collect (Left)", collect(BLUE_START_LEFT, Side.LEFT));
@@ -74,6 +76,18 @@ public class Autos {
   /** Turns in place to face the hub, then shoots. */
   private Command shootPreload(Pose2d blueStart) {
     return Commands.sequence(startAt(blueStart), aimAndShoot(PRELOAD_SHOOT_TIME))
+        .withName("ShootPreload");
+  }
+
+  /**
+   * Backs up, then shoots. The middle start is only 1.2 m from the hub, and the shot tables start
+   * at 1.45 m, so shooting from there goes over the top.
+   */
+  private Command backUpAndShootPreload() {
+    return Commands.sequence(
+            startAt(BLUE_START_MIDDLE),
+            driveTo(Side.RIGHT, MIDDLE_SHOOT_SPOT).deadlineFor(superstructure.follow(Goal.IDLE)),
+            aimAndShoot(PRELOAD_SHOOT_TIME))
         .withName("ShootPreload");
   }
 

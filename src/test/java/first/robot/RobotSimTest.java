@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import first.robot.Superstructure.State;
 import first.robot.commands.DriveCommands;
+import first.robot.sim.FuelSim;
 import first.robot.subsystems.drive.DriveConstants;
 import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.AfterAll;
@@ -315,6 +316,55 @@ class RobotSimTest {
     }
   }
 
+  // ---------- Pretend balls ----------
+
+  @Test
+  void shotsScoreFromEveryDistanceInTheTable() {
+    for (var station :
+        new AllianceStationID[] {AllianceStationID.BLUE_1, AllianceStationID.RED_1}) {
+      for (double distance = 1.75; distance < 4.1; distance += 0.25) {
+        teleop(station);
+        fuel().reset(8);
+        setPose(
+            FieldConstants.forAlliance(
+                new Pose2d(FieldConstants.BLUE_HUB.getX() + distance, 0.0, Rotation2d.PI)));
+        operator.setRightTriggerAxis(1.0);
+        step(4.5);
+        operator.setRightTriggerAxis(0.0);
+        step(1.5);
+        assertEquals(8, fuel().getScored(), station + " at " + distance + " m");
+      }
+    }
+  }
+
+  @Test
+  void everyAutoScores() {
+    for (var station :
+        new AllianceStationID[] {AllianceStationID.BLUE_1, AllianceStationID.RED_1}) {
+      for (String name :
+          new String[] {
+            "Shoot Preload (Left)",
+            "Shoot Preload (Middle)",
+            "Shoot Preload (Right)",
+            "Collect (Left)",
+            "Collect (Right)",
+            "Collect (Middle, Left Trench)",
+            "Collect (Middle, Right Trench)",
+            "Collect Twice (Right)"
+          }) {
+        startAuto(station, name);
+        step(20.0); // A real auto is this long
+        System.out.printf(
+            "%s %s: scored %d, missed %d, %d left%n",
+            station, name, fuel().getScored(), fuel().getMissed(), fuel().getInHopper());
+        assertEquals(0, fuel().getMissed(), name);
+        // The collect autos have to come back with a full hopper
+        int expected = name.startsWith("Collect") ? 30 : 8;
+        assertTrue(fuel().getScored() >= expected, name + " scored " + fuel().getScored());
+      }
+    }
+  }
+
   // ---------- Helpers ----------
 
   private void startAuto(AllianceStationID station, String name) {
@@ -396,6 +446,10 @@ class RobotSimTest {
 
   private static RobotContainer container() {
     return robot.getRobotContainer();
+  }
+
+  private static FuelSim fuel() {
+    return container().getFuelSim();
   }
 
   private static Superstructure superstructure() {
