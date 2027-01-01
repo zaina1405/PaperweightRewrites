@@ -2,7 +2,9 @@ package first.robot.commands;
 
 import first.robot.Constants;
 import first.robot.FieldConstants;
+import first.robot.MovingShot;
 import first.robot.subsystems.drive.Drive;
+import java.util.Arrays;
 import java.util.List;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command2.Command;
@@ -31,6 +33,19 @@ import org.wpilib.math.kinematics.ChassisVelocities;
  * </ol>
  */
 public class DriveToPoint extends Command {
+  /**
+   * A point to drive to.
+   *
+   * @param pose Where to go, as a blue position. It's turned around for red by itself.
+   * @param maxSpeed The fastest the robot may go on the way there, in m/s.
+   * @param aimAtHub Ignore the angle in the pose, and keep aiming at the hub on the way there.
+   */
+  public record Waypoint(Pose2d pose, double maxSpeed, boolean aimAtHub) {
+    public Waypoint(Pose2d pose, double maxSpeed) {
+      this(pose, maxSpeed, false);
+    }
+  }
+
   // Same limits as the 2026 paths. MEASURE: raise them once the robot follows well.
   private static final double MAX_SPEED = 2.35; // m/s
   private static final double MAX_ACCELERATION = 2.35; // m/s^2
@@ -51,7 +66,7 @@ public class DriveToPoint extends Command {
   private static final double TURN_KP = 5.0;
 
   // Points in the middle of the list count as reached this far away, so the robot rounds the corner
-  private static final double CORNER_RADIUS = 0.3; // m
+  private static final double NORMAL_CORNER_RADIUS = 0.3; // m
 
   // How far ahead on the line the robot aims. Smaller gets back on the line faster, but too small
   // makes it weave.
@@ -63,28 +78,52 @@ public class DriveToPoint extends Command {
   private static final double SPEED_TOLERANCE = 0.15; // m/s
 
   private final Drive drive;
-  private final List<Pose2d> bluePoses;
+  private final double maxAcceleration;
+  private final double cornerRadius;
+  private final List<Waypoint> waypoints;
 
   private List<Pose2d> targets = List.of();
   private int index = 0;
   private Translation2d lineStart = Translation2d.ZERO; // Where the line to the target starts
   private Translation2d velocity = Translation2d.ZERO; // What we ask for, relative to the field
   private double turnVelocity = 0.0;
+  private Rotation2d lastHubHeading = null; // Null while we aren't aiming at the hub
 
   /**
+   * Drives at the normal speed.
+   *
    * @param bluePoses Where to go, as blue positions. They're turned around for red by themselves.
    */
   public DriveToPoint(Drive drive, Pose2d... bluePoses) {
+    this(
+        drive,
+        MAX_ACCELERATION,
+        NORMAL_CORNER_RADIUS,
+        Arrays.stream(bluePoses).map(pose -> new Waypoint(pose, MAX_SPEED)).toList());
+  }
+
+  /**
+   * Drives with a different speed for every point.
+   *
+   * @param maxAcceleration In m/s^2.
+   * @param cornerRadius How far before a point the robot starts turning for the next one, in
+   *     meters. Bigger is faster, but cuts more of the corner.
+   */
+  public DriveToPoint(
+      Drive drive, double maxAcceleration, double cornerRadius, List<Waypoint> waypoints) {
     this.drive = drive;
-    this.bluePoses = List.of(bluePoses);
+    this.maxAcceleration = maxAcceleration;
+    this.cornerRadius = cornerRadius;
+    this.waypoints = List.copyOf(waypoints);
     addRequirements(drive);
   }
 
   @Override
   public void initialize() {
     // Done here and not in the constructor, because the alliance isn't known when the code starts
-    targets = bluePoses.stream().map(FieldConstants::forAlliance).toList();
+    targets = waypoints.stream().map(point -> FieldConstants.forAlliance(point.pose())).toList();
     index = 0;
+    lastHubHeading = null;
     lineStart = drive.getPose().getTranslation();
 
     // Start from the speed the robot already has, so nothing jerks
@@ -97,7 +136,7 @@ public class DriveToPoint extends Command {
   @Override
   public void execute() {
     Pose2d robot = drive.getPose();
-    if (!isLastPoint() && distanceTo(targets.get(index), robot) < CORNER_RADIUS) {
+    if (!isLastPoint() && distanceTo(targets.get(index), robot) < cornerRadius) {
       lineStart = targets.get(index).getTranslation();
       index++;
     }
@@ -105,16 +144,16 @@ public class DriveToPoint extends Command {
     double distance = distanceTo(target, robot);
 
     // Driving: how fast can we go, and in which direction?
-    double acceleration = MAX_ACCELERATION * ACCELERATION_MARGIN;
+    double acceleration = maxAcceleration * ACCELERATION_MARGIN;
     double speed = brakingSpeed(distance, acceleration, DRIVE_KP);
     if (!isLastPoint()) {
       // No need to stop here, only to slow down enough for the corner
       Translation2d next = targets.get(index + 1).getTranslation().minus(target.getTranslation());
       double corner = cornerSpeed(target.getTranslation().minus(lineStart), next);
-      double room = Math.max(0.0, distance - CORNER_RADIUS);
+      double room = Math.max(0.0, distance - cornerRadius);
       speed = Math.sqrt(corner * corner + 2.0 * acceleration * room);
     }
-    speed = Math.min(speed, MAX_SPEED);
+    speed = Math.min(speed, waypoints.get(index).maxSpeed());
     Translation2d aim = carrot(lineStart, target.getTranslation(), robot.getTranslation());
     Translation2d toAim = aim.minus(robot.getTranslation());
     if (toAim.getNorm() > 1e-6) {
@@ -122,7 +161,7 @@ public class DriveToPoint extends Command {
     }
 
     // Turning: the same idea, with an angle instead of a distance
-    double angleError = target.getRotation().minus(robot.getRotation()).getRadians();
+    double angleError = getWantedRotation().minus(robot.getRotation()).getRadians();
     double wantedTurn =
         Math.min(
             brakingSpeed(
@@ -131,7 +170,9 @@ public class DriveToPoint extends Command {
     double maxTurnChange = MAX_TURN_ACCELERATION * Constants.loopPeriodSecs;
     turnVelocity +=
         Math.clamp(
-            Math.copySign(wantedTurn, angleError) - turnVelocity, -maxTurnChange, maxTurnChange);
+            Math.copySign(wantedTurn, angleError) + getHubTurnSpeed() - turnVelocity,
+            -maxTurnChange,
+            maxTurnChange);
 
     drive.runVelocity(
         new ChassisVelocities(velocity.getX(), velocity.getY(), turnVelocity)
@@ -146,7 +187,7 @@ public class DriveToPoint extends Command {
   public boolean isFinished() {
     Pose2d robot = drive.getPose();
     Pose2d target = targets.get(index);
-    double angleError = target.getRotation().minus(robot.getRotation()).getRadians();
+    double angleError = getWantedRotation().minus(robot.getRotation()).getRadians();
     return isLastPoint()
         && distanceTo(target, robot) < POSITION_TOLERANCE
         && Math.abs(angleError) < ANGLE_TOLERANCE
@@ -156,6 +197,33 @@ public class DriveToPoint extends Command {
   @Override
   public void end(boolean interrupted) {
     drive.stop();
+  }
+
+  /** Returns which point in the list the robot is driving to, starting at 0. */
+  public int getIndex() {
+    return index;
+  }
+
+  private Rotation2d getWantedRotation() {
+    return waypoints.get(index).aimAtHub()
+        ? MovingShot.getHeading(drive)
+        : targets.get(index).getRotation();
+  }
+
+  /**
+   * Returns how fast the direction to the hub changes, in rad/s. Driving past the hub, the robot
+   * has to keep turning. Without this it would only start once it's already pointing wrong, so it
+   * would always be a bit behind.
+   */
+  private double getHubTurnSpeed() {
+    if (!waypoints.get(index).aimAtHub()) {
+      lastHubHeading = null;
+      return 0.0;
+    }
+    Rotation2d heading = MovingShot.getHeading(drive);
+    double change = lastHubHeading == null ? 0.0 : heading.minus(lastHubHeading).getRadians();
+    lastHubHeading = heading;
+    return change / Constants.loopPeriodSecs;
   }
 
   private boolean isLastPoint() {
@@ -205,8 +273,8 @@ public class DriveToPoint extends Command {
    * slowing down gets what's left. Without that order, the robot speeds up out of a corner while
    * it's still sliding wide.
    */
-  static Translation2d accelerate(Translation2d velocity, Translation2d direction, double speed) {
-    double maxChange = MAX_ACCELERATION * Constants.loopPeriodSecs;
+  private Translation2d accelerate(Translation2d velocity, Translation2d direction, double speed) {
+    double maxChange = maxAcceleration * Constants.loopPeriodSecs;
     double forward = velocity.dot(direction);
     Translation2d sideways = velocity.minus(direction.times(forward));
 
@@ -227,12 +295,12 @@ public class DriveToPoint extends Command {
    * takes (v * sin(θ))² / 2a meters, and starting the turn early gives r * sin(θ) meters of room.
    * Setting those equal gives v = √(2ar / sin(θ)). Going straight has no limit.
    */
-  static double cornerSpeed(Translation2d in, Translation2d out) {
+  private double cornerSpeed(Translation2d in, Translation2d out) {
     double turn = Math.abs(angleOf(out).minus(angleOf(in)).getRadians());
     double sin = turn < Math.PI / 2.0 ? Math.sin(turn) : 1.0; // Past 90° all of it has to stop
     double limit =
-        Math.sqrt(2.0 * MAX_ACCELERATION * CORNER_MARGIN * CORNER_RADIUS / Math.max(sin, 1e-6));
-    return Math.min(limit, MAX_SPEED);
+        Math.sqrt(2.0 * maxAcceleration * CORNER_MARGIN * cornerRadius / Math.max(sin, 1e-6));
+    return Math.min(limit, waypoints.get(index + 1).maxSpeed());
   }
 
   private static Rotation2d angleOf(Translation2d vector) {

@@ -34,6 +34,7 @@ public class Superstructure extends SubsystemBase {
     IDLE,
     INTAKE,
     OUTTAKE,
+    SPIN_UP, // Get ready to shoot, but don't feed yet
     SHOOT, // Speed and hood angle come from the distance to the hub
     SHOOT_MANUAL // Speed is set by the operator
   }
@@ -56,7 +57,7 @@ public class Superstructure extends SubsystemBase {
   @AutoLogOutput private double manualRpm = manualStartRpm;
 
   /**
-   * @param hubDistance Returns the distance from the robot to our hub in meters.
+   * @param hubDistance Returns the distance to use in the shot tables, in meters.
    */
   public Superstructure(Intake intake, Shooter shooter, DoubleSupplier hubDistance) {
     this.intake = intake;
@@ -168,6 +169,7 @@ public class Superstructure extends SubsystemBase {
       case IDLE -> State.IDLE;
       case INTAKE -> State.INTAKING;
       case OUTTAKE -> State.OUTTAKING;
+      case SPIN_UP -> State.SPINNING_UP;
       case SHOOT, SHOOT_MANUAL -> {
         boolean feed = current == State.FEEDING ? canKeepFeeding : ready;
         yield feed ? State.FEEDING : State.SPINNING_UP;
