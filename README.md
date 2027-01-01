@@ -114,6 +114,9 @@ lines, set `SEPARATE_BUSES` to `true` in `CanBuses`. That's the only change need
 | Hold X | Home the pivot |
 | Hold Start | Home the hood |
 
+In the simulation, one controller is enough. If nothing is in `Joystick[1]`, the driver also gets the
+operator's triggers, left bumper and D-pad. Press D-pad down first to lower the intake.
+
 The wheels also lock by themselves while feeding, if the driver isn't driving or aiming.
 
 ## Run it without a robot

@@ -189,6 +189,47 @@ class RobotSimTest {
   }
 
   @Test
+  void oneControllerCanDoEverythingInSimulation() {
+    // With an operator, the driver's triggers do nothing
+    teleop(AllianceStationID.BLUE_1);
+    gamepad.setLeftTriggerAxis(1.0);
+    step(0.2);
+    assertEquals(State.IDLE, superstructure().getState());
+    gamepad.setLeftTriggerAxis(0.0);
+
+    // Unplug the operator
+    DriverStationSim.setJoystickAxesAvailable(1, 0);
+    DriverStationSim.setJoystickButtonsAvailable(1, 0);
+    DriverStationSim.setJoystickPOVsAvailable(1, 0);
+    try {
+      step(0.1);
+      fuel().reset(0);
+      setPose(new Pose2d(2.0, 0.0, Rotation2d.PI));
+      gamepad.setDpadDownButton(true);
+      step(0.5);
+      gamepad.setDpadDownButton(false);
+      gamepad.setLeftTriggerAxis(1.0);
+      sticks(0.7, 0.0, 0.0);
+      step(1.5);
+      sticks(0.0, 0.0, 0.0);
+      gamepad.setLeftTriggerAxis(0.0);
+      step(0.2);
+      assertTrue(fuel().getInHopper() > 10, "Picked up " + fuel().getInHopper());
+
+      setPose(new Pose2d(FieldConstants.BLUE_HUB.getX() + 2.5, 0.0, Rotation2d.PI));
+      gamepad.setRightTriggerAxis(1.0);
+      step(3.0);
+      gamepad.setRightTriggerAxis(0.0);
+      step(1.5);
+      assertTrue(fuel().getScored() > 10, "Scored " + fuel().getScored());
+      assertEquals(0, fuel().getMissed());
+    } finally {
+      operator = new GamepadSim(1); // Plug it back in for the other tests
+      step(0.1);
+    }
+  }
+
+  @Test
   void disablingStopsShooting() {
     teleop(AllianceStationID.BLUE_1);
     operator.setRightTriggerAxis(1.0);

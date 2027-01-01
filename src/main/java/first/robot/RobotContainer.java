@@ -196,8 +196,15 @@ public class RobotContainer {
 
     // ---------- Operator (port 1) ----------
 
+    // With only one controller in the simulation, the driver also gets the operator's triggers,
+    // left
+    // bumper and D-pad. The driver doesn't use those for anything else. Never on the real robot.
+    Trigger alone =
+        new Trigger(() ->
+            Constants.currentMode == Constants.Mode.SIM && !operator.getGamepad().isConnected());
+
     // Hold right trigger: shoot. Hold B too for manual speed, when the robot is lost.
-    Trigger shoot = operator.rightTrigger(0.1);
+    Trigger shoot = operator.rightTrigger(0.1).or(alone.and(driver.rightTrigger(0.1)));
     shoot.whileTrue(
         superstructure
             .follow(() -> operator.faceRight().getAsBoolean() ? Goal.SHOOT_MANUAL : Goal.SHOOT)
@@ -208,18 +215,29 @@ public class RobotContainer {
     operator.faceDown().onTrue(superstructure.changeManualRpm(-manualStepRpm));
 
     // Hold left trigger: intake. Hold left bumper: spit out. Shooting wins if both are held.
-    Trigger intakeTrigger = operator.leftTrigger(0.1).and(shoot.negate());
+    Trigger intakeTrigger =
+        operator.leftTrigger(0.1).or(alone.and(driver.leftTrigger(0.1))).and(shoot.negate());
     intakeTrigger.whileTrue(superstructure.follow(Goal.INTAKE));
     operator
         .leftBumper()
+        .or(alone.and(driver.leftBumper()))
         .and(shoot.negate())
         .and(intakeTrigger.negate())
         .whileTrue(superstructure.follow(Goal.OUTTAKE));
 
     // D-pad: intake pivot
-    operator.dpadUp().onTrue(superstructure.setPivot(PivotPosition.UP));
-    operator.dpadLeft().onTrue(superstructure.setPivot(PivotPosition.MIDDLE));
-    operator.dpadDown().onTrue(superstructure.setPivot(PivotPosition.DOWN));
+    operator
+        .dpadUp()
+        .or(alone.and(driver.dpadUp()))
+        .onTrue(superstructure.setPivot(PivotPosition.UP));
+    operator
+        .dpadLeft()
+        .or(alone.and(driver.dpadLeft()))
+        .onTrue(superstructure.setPivot(PivotPosition.MIDDLE));
+    operator
+        .dpadDown()
+        .or(alone.and(driver.dpadDown()))
+        .onTrue(superstructure.setPivot(PivotPosition.DOWN));
 
     // Hold X: home the pivot. Hold Start: home the hood.
     operator.faceLeft().whileTrue(superstructure.homePivot());
