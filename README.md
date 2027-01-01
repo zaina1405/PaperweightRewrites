@@ -17,6 +17,8 @@ buttons -> commands -> Superstructure -> Intake and Shooter -> motors
 |---|---|
 | `RobotContainer` | Which button runs which command. Start here. |
 | `Superstructure` | The state machine. Decides what the intake and shooter do together. |
+| `commands/Autos` | The autos, as lists of steps. |
+| `commands/DriveToPoint` | Drives the robot through a list of points. |
 | `CanBuses` | Which CAN port everything is plugged into. |
 | `FieldConstants` | Where the hub and starting spots are. |
 | `subsystems/shooter` | Flywheels, kicker and hood. |
@@ -45,6 +47,24 @@ The operator sets a **goal** (what they want). The robot has a **state** (what i
 
 Holding shoot goes to `SPINNING_UP`, then to `FEEDING` once the flywheels and hood are ready. When
 shooting ends, the pivot goes down.
+
+## Autos
+
+The autos use drive to point instead of PathPlanner. Every loop, the robot looks at where it is and
+steers for the next point, so a bump or a camera correction doesn't throw it off. It can't see
+obstacles, so points have to lead it around them.
+
+| Auto | What it does | Shooting starts, in simulation |
+|---|---|---|
+| Shoot Preload | Turns to the hub and shoots | Right away |
+| Collect | Trench, sweep the middle, same trench, shoot | 11 to 12 s |
+| Collect Twice | The same, then goes back for more | 11 s, second load at 29 s |
+
+Auto is 20 seconds, so at the current speed limits Collect Twice ends while it's collecting its
+second load. Those limits are from 2026 and are at the top of `DriveToPoint`.
+
+To change an auto, edit the points at the top of `Autos`. Only the blue right side is written down.
+The left side and red are calculated from it.
 
 ## CAN wiring
 
@@ -104,13 +124,15 @@ copy the numbers into `DriveConstants` here. Then, with the robot on blocks and 
 5. **Homing.** Try X and Start. If it stops too early or too late, change the homing current.
 6. **Flywheels.** Hold B and the right trigger. All four must spin the right way.
 7. **Cameras.** Set the names and positions in `VisionConstants`.
-8. **Shot tables.** Shoot from measured distances and update the tables in `ShooterConstants`.
+8. **Autos.** Set `MAX_SPEED` in `DriveToPoint` to 0.5 and run one with the field clear. Watch
+   `DriveToPoint/Points` and the robot in AdvantageScope. Check the trench first: there's about
+   20 cm on each side with bumpers. Then raise the speed.
+9. **Shot tables.** Shoot from measured distances and update the tables in `ShooterConstants`.
 
 Search for `MEASURE` to find every number that needs checking.
 
 ## Not here yet
 
-- The 2026 PathPlanner autos. PathPlannerLib doesn't support the 2027 beta yet.
 - The climber. The 2026 code had a CAN ID for it (61) but no code.
 - Shooting while moving. The 2026 code had a start on it, but it was never used.
 

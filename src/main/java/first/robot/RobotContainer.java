@@ -11,6 +11,7 @@ import static first.robot.subsystems.shooter.ShooterConstants.manualStepRpm;
 import static first.robot.subsystems.vision.VisionConstants.*;
 
 import first.robot.Superstructure.Goal;
+import first.robot.commands.Autos;
 import first.robot.commands.DriveCommands;
 import first.robot.subsystems.drive.Drive;
 import first.robot.subsystems.drive.GyroIOBlank;
@@ -40,7 +41,6 @@ import org.wpilib.command2.button.Trigger;
 import org.wpilib.command2.sysid.SysIdRoutine;
 import org.wpilib.driverstation.Gamepad;
 import org.wpilib.hardware.hal.RobotMode;
-import org.wpilib.math.geometry.Pose2d;
 
 /**
  * Builds the robot and connects buttons to commands. Start here to see what each button does.
@@ -123,11 +123,8 @@ public class RobotContainer {
   }
 
   private void configureAutos() {
-    // TODO: Add the 2026 paths once PathPlannerLib supports the 2027 beta
     autoChooser.addDefault("Do Nothing", Commands.none().withName("DoNothing"));
-    autoChooser.add("Shoot Preload (Left)", shootPreload(FieldConstants.BLUE_START_LEFT));
-    autoChooser.add("Shoot Preload (Middle)", shootPreload(FieldConstants.BLUE_START_MIDDLE));
-    autoChooser.add("Shoot Preload (Right)", shootPreload(FieldConstants.BLUE_START_RIGHT));
+    new Autos(drive, superstructure).addTo(autoChooser);
 
     // Tests for measuring the robot. See the README.
     autoChooser.add(
@@ -144,21 +141,6 @@ public class RobotContainer {
         "Drive SysId (Dynamic Forward)", drive.sysIdDynamic(SysIdRoutine.Direction.FORWARD));
     autoChooser.add(
         "Drive SysId (Dynamic Reverse)", drive.sysIdDynamic(SysIdRoutine.Direction.REVERSE));
-  }
-
-  /** Turns in place to face the hub, then shoots for 5 seconds. */
-  private Command shootPreload(Pose2d blueStart) {
-    return Commands.sequence(
-            // The alliance is looked up when auto starts, not when the robot turns on
-            Commands.runOnce(() -> drive.setPose(FieldConstants.forAlliance(blueStart)), drive),
-            aimAtHubStandingStill().until(() -> DriveCommands.isAimedAtHub(drive)).withTimeout(2.0),
-            superstructure.follow(Goal.SHOOT).withTimeout(5.0).deadlineFor(aimAtHubStandingStill()),
-            Commands.runOnce(drive::stop, drive))
-        .withName("ShootPreload");
-  }
-
-  private Command aimAtHubStandingStill() {
-    return DriveCommands.aimAtHub(drive, () -> 0.0, () -> 0.0);
   }
 
   private void configureButtonBindings() {

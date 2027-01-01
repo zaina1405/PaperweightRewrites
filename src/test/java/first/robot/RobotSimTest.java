@@ -18,9 +18,11 @@ import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.linalg.VecBuilder;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.GamepadSim;
 import org.wpilib.simulation.SimHooks;
+import org.wpilib.system.Timer;
 
 /**
  * Runs the whole robot program in simulation, pushes the joysticks like a driver would, and checks
@@ -229,15 +231,7 @@ class RobotSimTest {
     for (var station :
         new AllianceStationID[] {AllianceStationID.BLUE_1, AllianceStationID.RED_1}) {
       for (String name : new String[] {"Left", "Middle", "Right"}) {
-        disable();
-        DriverStationSim.setAllianceStationId(station);
-        DriverStationSim.setRobotMode(RobotMode.AUTONOMOUS);
-        for (var option : DriverStationSim.getOpModeOptions()) {
-          if (option.name.equals("Shoot Preload (" + name + ")")) {
-            DriverStationSim.setOpMode(option.id);
-          }
-        }
-        DriverStationSim.setEnabled(true);
+        startAuto(station, "Shoot Preload (" + name + ")");
         step(5.0);
         String where = station + " " + name + " " + pose();
         assertEquals(State.FEEDING, superstructure().getState(), where);
@@ -249,7 +243,119 @@ class RobotSimTest {
     }
   }
 
+  @Test
+  void collectAutosGoThroughTheTrenchAndShootFromTheRightSpot() {
+    for (var station :
+        new AllianceStationID[] {AllianceStationID.BLUE_1, AllianceStationID.RED_1}) {
+      for (String name :
+          new String[] {
+            "Collect (Left)",
+            "Collect (Right)",
+            "Collect (Middle, Left Trench)",
+            "Collect (Middle, Right Trench)"
+          }) {
+        boolean left = name.contains("Left");
+        startAuto(station, name);
+        double seconds = driveUntilShooting(name, left);
+        System.out.printf("%s %s: shooting after %.1f s%n", station, name, seconds);
+        assertEquals(5.84, bluePose().getX(), 0.15, name);
+        assertEquals(left ? -2.235 : 2.235, bluePose().getY(), 0.15, name);
+        assertTrue(DriveCommands.isAimedAtHub(container().getDrive()), name);
+      }
+    }
+  }
+
+  @Test
+  void collectTwiceShootsTwice() {
+    String name = "Collect Twice (Right)";
+    startAuto(AllianceStationID.BLUE_1, name);
+    double first = driveUntilShooting(name, false);
+    step(6.5);
+    double second = first + 6.5 + driveUntilShooting(name, false);
+    System.out.printf("%s: shooting after %.1f s and %.1f s%n", name, first, second);
+  }
+
+  @Test
+  void autoRecoversFromABump() {
+    startAuto(AllianceStationID.BLUE_1, "Collect (Right)");
+    step(2.5);
+    Pose2d before = pose();
+    setPose(new Pose2d(before.getX() - 0.6, before.getY() - 0.5, Rotation2d.fromDegrees(150.0)));
+    driveUntilShooting("bumped", false);
+    assertEquals(5.84, pose().getX(), 0.15);
+    assertEquals(2.235, pose().getY(), 0.15);
+  }
+
+  @Test
+  void autoFollowsACameraCorrection() {
+    startAuto(AllianceStationID.BLUE_1, "Collect (Right)");
+    step(2.5);
+    Pose2d before = pose();
+    container()
+        .getDrive()
+        .addVisionMeasurement(
+            new Pose2d(before.getX() + 0.5, before.getY() - 0.5, before.getRotation()),
+            Timer.getTimestamp(),
+            VecBuilder.fill(0.001, 0.001, 0.001));
+    double moved = pose().getTranslation().getDistance(before.getTranslation());
+    assertTrue(moved > 0.3, "The camera only moved the robot by " + moved);
+    driveUntilShooting("camera", false);
+    assertEquals(5.84, pose().getX(), 0.15);
+    assertEquals(2.235, pose().getY(), 0.15);
+  }
+
+  @Test
+  void stuckRobotDoesNotShootFromTheWrongSide() {
+    startAuto(AllianceStationID.BLUE_1, "Collect (Right)");
+    for (int i = 0; i < 750; i++) {
+      setPose(new Pose2d(0.5, 2.0, Rotation2d.PI)); // Pinned in the middle of the field
+      step(0.02);
+      assertTrue(superstructure().getState() != State.SPINNING_UP);
+      assertTrue(superstructure().getState() != State.FEEDING);
+    }
+  }
+
   // ---------- Helpers ----------
+
+  private void startAuto(AllianceStationID station, String name) {
+    disable();
+    DriverStationSim.setAllianceStationId(station);
+    DriverStationSim.setRobotMode(RobotMode.AUTONOMOUS);
+    boolean found = false;
+    for (var option : DriverStationSim.getOpModeOptions()) {
+      if (option.name.equals(name)) {
+        DriverStationSim.setOpMode(option.id);
+        found = true;
+      }
+    }
+    assertTrue(found, "No auto called " + name);
+    DriverStationSim.setEnabled(true);
+  }
+
+  /** Runs until the robot feeds, and checks that it never touches the trench. Returns seconds. */
+  private static double driveUntilShooting(String name, boolean left) {
+    for (int i = 1; i < 750; i++) {
+      step(0.02);
+      Pose2d blue = bluePose();
+      double sideways = left ? -blue.getY() : blue.getY();
+      if (blue.getX() > 3.0 && blue.getX() < 4.3) {
+        assertEquals(3.395, sideways, 0.12, name + " hit the trench at " + blue);
+        double angle = Math.abs(blue.getRotation().minus(Rotation2d.PI).getDegrees());
+        assertTrue(angle < 10.0, name + " was crooked in the trench at " + blue);
+      }
+      assertTrue(Math.abs(blue.getY()) < 3.6, name + " hit the wall at " + blue);
+      assertTrue(blue.getX() > 0.0, name + " crossed the middle at " + blue);
+      if (superstructure().getState() == State.FEEDING) {
+        return i * 0.02;
+      }
+    }
+    throw new AssertionError(name + " never shot. It stopped at " + pose());
+  }
+
+  /** The robot's pose as if we were blue. Turning the field around twice changes nothing. */
+  private static Pose2d bluePose() {
+    return FieldConstants.forAlliance(pose());
+  }
 
   /** Enables teleop and puts the robot at the middle of the field, facing away from the driver. */
   private static void teleop(AllianceStationID station) {

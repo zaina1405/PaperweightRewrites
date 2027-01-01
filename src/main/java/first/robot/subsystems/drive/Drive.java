@@ -73,8 +73,6 @@ public class Drive extends SubsystemBase {
     // Start odometry thread
     SparkOdometryThread.getInstance().start();
 
-    // TODO: Set up PathPlanner here once PathPlannerLib supports the 2027 beta
-
     // Configure SysId
     sysId =
         new SysIdRoutine(
@@ -246,7 +244,7 @@ public class Drive extends SubsystemBase {
 
   /** Returns the measured chassis speeds of the robot. */
   @AutoLogOutput(key = "SwerveChassisVelocities/Measured")
-  private ChassisVelocities getChassisVelocities() {
+  public ChassisVelocities getChassisVelocities() {
     return kinematics.toChassisVelocities(getModuleVelocities());
   }
 
